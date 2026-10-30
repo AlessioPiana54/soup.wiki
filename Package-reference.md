@@ -1,0 +1,198 @@
+# Package reference
+
+The packages shipped in `soup-packages/`, all active by default. Ids are `<package>.<id>`; the labels
+are those of the (Italian) interface. More details are in each package's code and in
+[`soup-packages/README.md`](https://github.com/AlessioPiana54/soup/blob/master/soup-packages/README.md).
+
+| Kind | Made by | Meaning |
+|---|---|---|
+| `text` | `text` | A text file kept as it is. |
+| `table` | `csv_table` | A CSV table. |
+| `report` | several | A list of blocks (tables, charts, text...), shown by `soup_base`. |
+| `ekg` | `csv_ekg`, `ocel`, `ekg_analysis` | An EKG on Memgraph: a dataset, or an analysis derived from one. |
+| `ekg_class` | `ekg_class_graph` | The aggregated graph of an EKG. |
+| `ocel_tables` | `ocel` | The tables of an OCEL 2.0 log. |
+
+## tool_memgraph
+
+Tool `memgraph`: runs `Query` objects (Cypher with parameters) through the neo4j driver and keeps
+the **active graph**: Memgraph holds one graph at a time; `ensure_loaded(state_key, loader,
+force=False)` rebuilds it only when another state is loaded, `advance(from, to, mutate)` changes the
+loaded graph in place (analyses), `current_state()`, `clear()`, `invalidate()`. Its `api.py` exports
+`Query`, `ident` (quotes an identifier), `GraphDatabase`, `MemgraphTool`, `Run`, `Loader`.
+Python dependency: `neo4j`. Variables: `MEMGRAPH_HOST` (`memgraph`), `MEMGRAPH_PORT` (`7687`).
+
+## tool_storage
+
+Tools `storage`, `catalog`, `preferences`, all on one backend chosen by `SOUP_STORAGE_KIND`:
+`local` (files under `SOUP_LOCAL_STORAGE_ROOT`, default `/soup`; the default of
+`docker-compose.yaml`) or `docker` (files written into the container `SOUP_CONTAINER_NAME`, default
+`soup-database`, through the Docker API; the default when the variable is absent).
+
+- `storage`: `space(namespace)` with `read`, `write`, `exists`, `delete`, `list` and `subspace`;
+  `path_for(namespace, name)` (the path Memgraph reads with `LOAD CSV`); `delete_space`;
+  `namespaces()`. Names `""`, `..`, with separators or starting with `_` are refused.
+- `catalog`: the objects (`_catalog/objects/<id>.json`) and their thumbnails
+  (`_catalog/thumbnails/<id>.svg`), `children(id)`.
+- `preferences`: JSON values by key (`_catalog/preferences.json`).
+
+Python dependency: `docker>=7` (only the `docker` backend imports it).
+
+## soup_base
+
+Visualizer **Report** (`soup_base.report`, kind `report`) and exporter **Report in JSON**
+(`soup_base.json`). Server side, `ParsedCache` (`soup_pkg_soup_base.api`): an LRU cache by object
+id, limited by number of objects and size, used by `text`, `csv_table` and `ocel`. Frontend: the
+shared elements `soup-text`, `soup-markdown`, `soup-image`, `soup-table`, `soup-chart`,
+`soup-keyvalue`, `soup-file-link`, `soup-error`, `soup-report-view` and `soup-graph-view` (the graph
+drawn with `@dagrejs/dagre` 3.1.1 and d3: zoom, pan, search, selection, SVG export). A package that
+uses them requires `soup_base`.
+
+## text
+
+Requires `soup_base`, `tool_storage`; tool `storage`; contracts `4.1`.
+
+| Contribution | Id | |
+|---|---|---|
+| Importer **Testo** | `text.text` | `.txt`, `.md`, `.log` → `text`; the file stays in the `text` namespace; meta: size, lines, encoding (UTF-8, else Latin-1), extension. |
+| Visualizer **Testo** | `text.text` | Blocks of lines (action `lines` `{from, count}`), search in the whole file (`search` `{query}`); Markdown rendered for `.md`. |
+| Exporter **File originale** | `text.original` | The file, with its own extension and MIME. |
+
+Variables: `SOUP_TEXT_CACHE_OBJECTS` (`8`), `SOUP_TEXT_CACHE_MB` (`200`).
+
+## csv_table
+
+Requires `soup_base`, `tool_storage`; tool `storage`; contracts `4.1`.
+
+| Contribution | Id | |
+|---|---|---|
+| Importer **CSV come tabella** | `csv_table.csv` | `.csv`, `.tsv` → `table`; fields **Separatore** (`comma`, `semicolon`, `tab`) and **Intestazione presente**, proposed by `csv.Sniffer`. |
+| Visualizer **Tabella CSV** | `csv_table.table` | Remote paging (action `page` `{offset, limit, sort, filter, search}`). |
+| Visualizer **Profilo colonne** | `csv_table.profile` | Distinct values, empty cells, examples, the distribution of a column. |
+| Operation **Distribuzione di una colonna** | `csv_table.distribution` | `table` → `report` (bar chart and table). |
+| Exporter **CSV** | `csv_table.csv` | With separator and header; `.tsv` with the tab. |
+
+Variables: `SOUP_CSV_TABLE_CACHE_OBJECTS` (`8`), `SOUP_CSV_TABLE_CACHE_MB` (`200`).
+
+## ekg
+
+Requires `tool_memgraph`, `tool_storage`; tools `memgraph`, `storage`, `catalog`; Python
+dependencies `pandas>=2.2`, `numpy>=2`. Server only.
+
+- The event log: `EventLogData` (flat, or separated in events, objects and event-objects),
+  `ColumnMapping`, `EventLog` (names and values normalized, milliseconds with a comma fixed,
+  multi-valued entity cells split on `,`), the canonical CSVs.
+- `build_ekg(obj, data, mapping, tools, ..., extra_files=None)`: stages the dataset
+  (`/soup/<dataset>/`) and builds its graph; `ensure_loaded`, `derive_state`, `dispose`,
+  `root_of`, `DatasetRepository`.
+- Operation **Carica in Memgraph** (`ekg.load`, field **Ricostruisci comunque**).
+- At startup it adds to the catalog the datasets on the volume that have no object.
+
+| Extension point | Contract |
+|---|---|
+| `ekg.build_steps` | `EkgBuildStep` (`key`, `order`, `phase`, `applies(ctx)`, `execute(ctx, db)`). Own steps: 100 events, 200 entities, 300 indexes, 400 `:CORR`, 500 `:DF`. `ctx.extra_files` gives the extra files of the dataset with their `LOAD CSV` path. |
+| `ekg.state_providers` | `StateProvider` (`key`, `apply(spec, db)`): how a derived object is applied to its parent's graph. |
+
+Events: `ekg.before_reset` `{object, active, reason}` before the graph is emptied or rebuilt;
+`ekg.built` `{object, graph_key, dataset, counts}` after a build.
+
+## csv_ekg
+
+Requires `ekg`, `soup_base`, `csv_table`; tools `memgraph`, `storage`; Python dependencies
+`pandas>=2.2`, `numpy>=2`.
+
+| Contribution | Id | |
+|---|---|---|
+| Importer **CSV come event log (EKG su Memgraph)** | `csv_ekg.csv` | `.csv` → `ekg`; fields ID evento, Timestamp, Attività, Colonne entità, Colonne valore, Coppie trigger/target, Salva i tempi delle fasi (see [[User guide]]); with two or more entity columns the preview draws their multiplicities. |
+| Operation **Converti in EKG** | `csv_ekg.to_ekg` | `table` → `ekg`, the same mapping on an imported table. |
+
+## causal_df
+
+Requires `ekg`. Contributes to `ekg.build_steps` the step `causal_directly_follows` (order 450): for
+each trigger/target pair of the import it creates the causal `:DF` and marks both types as handled,
+so the `:DF` step (500) skips them.
+
+## ekg_views
+
+Requires `ekg`, `soup_base`; tools `memgraph`, `storage`.
+
+| Contribution | Id | |
+|---|---|---|
+| Visualizer **Grafo** | `ekg_views.graph` | Views of `ekg.graph_views`; actions `graph` `{view, limit, relations}`, `search` `{view, text, kind, offset, relations, label?}`, `node` `{view, id}`. |
+| Visualizer **Statistiche** | `ekg_views.stats` | Counts, time range, activities, entity types with empty values, columns with their role, composition and build times; notices of `ekg.stats_notices`. |
+| Visualizer **Interrogazioni** | `ekg_views.queries` | The queries of `ekg.queries`, by group; action `query` `{key, params}`. |
+| Exporter **JSON del grafo** | `ekg_views.json` | The parts of `ekg.json_parts` chosen in **Contenuto**. |
+
+| Extension point | Contract | Own contributions |
+|---|---|---|
+| `ekg.graph_views` | `GraphView`; base `EdgeListGraphView` | `standard` (`:DF`, `:CORR`), `object` (`:REL`, `:CORR`) |
+| `ekg.queries` | `GraphQuery`; bases `CountQuery`, `NodeListQuery`, `RelationshipListQuery` | 21 queries (groups Nodi, Relazioni, Conteggi, Attività, Entità, Tempo, Grafo) |
+| `ekg.json_parts` | `JsonPart`; bases `NodesPart`, `RelationshipsPart`, `RelPart` | Event nodes, Entity nodes, CORR, DF and REL relationships |
+| `ekg.stats_notices` | `StatsNotice` (`notice(obj, tools)`) | |
+
+Every query, view and part declares the kinds it applies to (`ekg`, and `ekg_class` whose graph
+contains the parent's EKG). Variable: `SOUP_EKG_VIEWS_MAX_LIMIT` (`2000`), the maximum number of
+graph elements drawn. Smoke test on a real Memgraph: `ekg_views/tests/memgraph_smoke.py`.
+
+## ekg_analysis
+
+Requires `ekg`, `ekg_views`, `soup_base`; tools `memgraph`, `storage`, `catalog`.
+
+| Contribution | Id | |
+|---|---|---|
+| Operation **Nuova analisi** | `ekg_analysis.new` | `ekg` → derived `ekg`; fields Nome dell'analisi, Descrizione, Filtri. Saved as `Analyses/<name>.json` of the dataset. |
+| Operation **Importa configurazione di analisi** | `ekg_analysis.import` | The same from a JSON file. |
+| Operation **Esempio di configurazione** | `ekg_analysis.example` | `ekg` → `report` with an example configuration for this graph. |
+| Visualizer **Indicatori di processo** | `ekg_analysis.insights` | Activity frequency, trace durations, activity occurrences, variants. |
+| Exporter **Configurazione dell'analisi** | `ekg_analysis.config` | The configuration of an analysis. |
+
+Extension point `ekg.analysis_filters` (`AnalysisFilter`: `key`, `label`, `order`, `fields`,
+`validate`, `to_queries`) with six filters: `timestamp` (100), `performance` (200),
+`includeActivities` (300), `excludeActivities` (400), `frequence` (500), `variant` (600). Event
+`analysis.before_apply` before the filters change the graph. Smoke test:
+`ekg_analysis/tests/memgraph_smoke.py`.
+
+## ekg_class_graph
+
+Requires `ekg`, `ekg_views`, `soup_base`; tool `memgraph`.
+
+| Contribution | Id | |
+|---|---|---|
+| Operation **Costruisci grafo aggregato** | `ekg_class_graph.build` | `ekg` → `ekg_class`; fields Nome, Tipi di entità. `:Class` nodes per combination of entity values, `:OBSERVED`, `:DF_C`. |
+| Visualizer **Grafo aggregato** | `ekg_class_graph.graph` | The view `class` first, then the standard ones. |
+| Visualizer **Statistiche del grafo aggregato** | `ekg_class_graph.stats` | Counts of classes, `:OBSERVED` and `:DF_C`, the entity types, the composition and the times of the build phases. |
+
+It contributes the view `class`, queries (group "Grafo aggregato") and JSON parts (Class nodes, OBS
+and DF_C relationships) for `ekg_class`, a state provider, and subscribes to `ekg.before_reset` and
+`analysis.before_apply`.
+
+## ocel
+
+Requires `soup_base`, `ekg`, `ekg_views`, `tool_storage`; tools `memgraph`, `storage`; contracts
+`4.1`.
+
+| Contribution | Id | |
+|---|---|---|
+| Importer **OCEL 2.0 come tabelle** | `ocel.tables` | `.json`, `.jsonocel` → `ocel_tables`; the tables in the `ocel` namespace; no Memgraph. |
+| Importer **OCEL 2.0 come EKG su Memgraph** | `ocel.ekg` | `.json`, `.jsonocel` → `ekg`; qualifiers on `:CORR`, object-object relationships as `:REL`. |
+| Visualizer **Tabelle OCEL** | `ocel.tables` | Events, objects, event-object and object-object relationships, paged on the server. |
+| Visualizer **Riepilogo OCEL** | `ocel.summary` | Counts and events per type. |
+| Operation **Scomponi in EKG** | `ocel.to_ekg` | `ocel_tables` → `ekg`, child of the tables. |
+| Exporter **OCEL 2.0 JSON** | `ocel.json` | The log, with the extension of the imported file. |
+
+It contributes to `ekg.build_steps` the step `ocel_relationships` (order 420, after the `:CORR` and
+before the `:DF`), which reads `ocel_qualifiers.csv` and `ocel_o2o.csv` staged with the dataset,
+and to `ekg.stats_notices` the notice for the EKGs imported before. Variables:
+`SOUP_OCEL_CACHE_OBJECTS` (`8`), `SOUP_OCEL_CACHE_MB` (`200`).
+
+## Host variables
+
+| Variable | Default | |
+|---|---|---|
+| `SOUP_PACKAGES` | absent: every package found | Packages to activate at startup, comma-separated (empty: none). |
+| `SOUP_PACKAGES_PATH` | `soup-packages/` + installed dir | Folders searched, separated by `os.pathsep`. |
+| `SOUP_INSTALLED_PACKAGES_DIR` | `soup-server/instance/packages` (image: `/data/soup-packages`) | Installed zips and the enabled/disabled state. |
+| `SOUP_ALLOW_PACKAGE_INSTALL` | `false` (`true` in `docker-compose.yaml`) | Install and uninstall at runtime. |
+| `SOUP_STRICT` | `false` | A package that fails to load stops the startup. |
+| `SOUP_MAX_UPLOAD_MB` | `200` | Maximum request body. |
+| `SOUP_DEBUG` | `false` | Flask debug mode in `app.py` only. |
