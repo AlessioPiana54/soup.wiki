@@ -14,6 +14,7 @@ the application runs.
 | [[Architecture]] | The core as a mediator, typed objects, contributions, tools, extension points and events. |
 | [[Writing a package]] | A complete package step by step: importer, operation, visualizer, exporter, analysis filter. |
 | [[API v3]] | Every route of `/api/v3`, with examples. |
+| [[Security]] | Local use only: ports on 127.0.0.1, protection from the requests of other sites, trusted packages. |
 | [[Package reference]] | Each shipped package: contributions, kinds, extension points, events, variables. |
 | [[Testing and CI]] | The test suites, the lint, the smoke tests on Memgraph and the GitHub Actions workflow. |
 | [[Troubleshooting]] | Ports, `vm.max_map_count`, volume permissions, legacy datasets, Python environments. |

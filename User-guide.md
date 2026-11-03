@@ -14,6 +14,11 @@ The interface is in Italian: the labels below are the ones it shows. The example
 | `/o/:id` | One object: visualizers, actions, exports. |
 | `/packages` | The packages: install, enable, disable, remove. |
 
+Every page has the same width and side margins; the navigation bar stays at the top (the current
+page is underlined) and the footer is at the bottom of the page, below the content, never over it.
+Below 768 px the columns go one under the other, and no page scrolls sideways. Every control shows
+the keyboard focus.
+
 ## Importing a file
 
 `/import` has four steps: **1. File** (drag a file or click to choose it), **2. Importer** (the
@@ -92,45 +97,88 @@ created an object is not active, its data cannot be removed: the confirmation of
 object from the catalog only. The objects of a disabled or uninstalled package stay in the
 workspace, which shows their package as disabled or missing.
 
+Each row has the thumbnail, the name, the description, the kind and the package, and two buttons,
+**Rinomina e descrivi** and **Elimina** (named for screen readers with the object's name). An empty
+workspace says "Il workspace è vuoto: importa un file per iniziare." with the button **Vai a
+Import**; when the filters hide every object it says "Nessun oggetto corrisponde ai filtri.".
+
 ## The object page
 
-`/o/:id` shows the name, kind, package and provenance of the object, then:
+`/o/:id` shows the name, kind, package and provenance of the object in its header, with
+**Esporta** at the right of it; then the visualizer and, at its right (under it below 992 px), the
+**Azioni** panel:
 
 - **Visualizzatore**: the visualizers of the kind. The one chosen last for a kind is remembered
   (preference `visualizer.<kind>`). The first time an object is drawn, its thumbnail is saved for
   the workspace.
-- **Azioni**: the operations of the kind, grouped (EKG, Analisi, Tabelle); each opens its form.
-- **Esporta**: the exporters of the kind, with their options; the file is downloaded.
+- **Azioni**: the operations of the kind by group, each group with its title and icon (e.g.
+  ANALISI, EKG). Every operation is a card with its name, a short description and the kind it
+  produces (`↳ ekg`). A click on the card opens the form of the operation in a side panel (a dialog
+  below 768 px) with the title, the description, the fields and, at the bottom, **Annulla** and
+  **Esegui** (**Esecuzione...** while it runs). An error of the server is shown above the fields;
+  when the operation ends, the new object opens. In the panel the focus goes to the first field and
+  **Tab** stays inside it; **Esc**, **Annulla**, the close button or a click outside closes it, and
+  the focus goes back to the card.
+- **Esporta**: the menu of the exporters of the kind (**Esc** closes it). An exporter without
+  options downloads the file at once; one with options opens them in the same side panel, with
+  **Scarica**.
 
 The first object page ever opened shows a short hint (once).
 
 ### The EKG visualizers
 
-- **Grafo**: the graph with a view, a limit (200 at first, at most `SOUP_EKG_VIEWS_MAX_LIMIT`), the
-  relationship types and the shape of the nodes (rectangles or circles). Views: **Grafo standard**
-  (`:DF` between events, and `:CORR` towards the entities when enabled) and **Grafo degli oggetti**
-  (`:REL` between entities, one color per qualifier, and `:CORR` with their qualifier; empty for a
-  graph without `:REL`). **Cerca** searches nodes and edges page by page; clicking a node shows its
-  properties; hovering an edge in the results highlights its nodes; **Esporta SVG** saves the
-  drawing.
-- **Statistiche**: counts of events, entities, `:CORR`, `:DF`; first and last timestamp; distinct
-  activities; entity types with the number of events with an empty, `null` or `"nan"` value; the
-  columns of the CSV with their role; the composition of the graph and, when saved, the times of the
-  build phases. Notices (e.g. for an OCEL EKG imported before its relationships entered the graph)
-  appear above.
+- **Grafo**: one bar of commands, in groups: **Vista**, **Limite** (200 at first, at most
+  `SOUP_EKG_VIEWS_MAX_LIMIT`), **Relazioni (n/m)** (a menu with the relationship types of the view)
+  and **Forma** (rectangles or circles) | **Cerca** | **Esporta SVG**, with the summary "N nodi, M
+  archi · massimo mostrabile: X elementi" at the right. Views: **Grafo standard** (`:DF` between
+  events, and `:CORR` towards the entities when enabled) and **Grafo degli oggetti** (`:REL`
+  between entities, one color per qualifier, and `:CORR` with their qualifier; empty for a graph
+  without `:REL`). **Cerca** opens the search of nodes and edges, page by page (**Chiudi ricerca**
+  closes it); clicking a node shows its properties; hovering an edge in the results highlights its
+  nodes; **Esporta SVG** saves the drawing. The drawing area follows the height of the window (at
+  least 420 px; 420 px below 768 px, where the search and the properties go under the drawing); the
+  graph is fitted and centered in it, also when the area changes size, until you zoom or pan. Every
+  edge label sits on a light box with rounded corners, so the line never crosses its text; the
+  exported SVG and the thumbnail have the same labels.
+- **Statistiche**: the main numbers as tiles at the top (events, entities, `:CORR`, `:DF`, first
+  and last timestamp, distinct activities), then cards: the composition of the graph and, when
+  saved, the times of the build phases; the entity types with the number of events with an empty,
+  `null` or `"nan"` value; the activities; the columns of the CSV with their role. Notices (e.g. for
+  an OCEL EKG imported before its relationships entered the graph) appear above.
 - **Interrogazioni**: 21 ready-made queries in groups (Nodi, Relazioni, Conteggi, Attività, Entità,
   Tempo, Grafo), each with its fields, e.g. the events of an activity, the `:DF` of an entity type,
-  **Qualifier delle relazioni** (the `:REL` and `:CORR` per qualifier).
-- **Indicatori di processo**: the frequency of the activities (with a minimum number of events)
-  and, per entity type, the average duration of the traces, the occurrences of the activities and
-  the variants with their occurrences and average duration.
+  **Qualifier delle relazioni** (the `:REL` and `:CORR` per qualifier). A query that needs no value
+  (no fields, or only fields with a default, like **Righe** and **Dalla riga**) runs as soon as you
+  choose it; the three with a required field (**Entità di un tipo**, **Eventi di un'attività**,
+  **Relazioni DF di un tipo di entità**) wait for **Esegui**. A query **without fields** (e.g. the
+  counts) has no form and no **Esegui**: choosing it shows its result, and if it fails the error
+  stays in the result area with **Riprova** (the errors of the other queries are notifications).
+  For a query with fields **Esegui** stays, to run it again after changing the values (it always
+  asks the server again); typing never runs it. While a query runs the result shows
+  **Esecuzione…**; if you choose another query meanwhile, the old answer is dropped. The results
+  stay in memory while the page is open, by query and values: going back to a query already run
+  shows it at once.
+- **Indicatori di processo**: per entity type, the average duration of the traces, its seconds,
+  the traces with a duration and the variants as tiles; then cards with the occurrences of the
+  activities (chart and table), the variants with their occurrences and average duration, and the
+  frequency of the activities (with a minimum number of events).
+
+The tables of these visualizers keep their header in view while scrolling, alternate the color of
+the rows and align the numbers to the right; a click on a header (or **Enter** on it) sorts by that
+column.
 
 ## Analyses and filters
 
 **Nuova analisi** (group Analisi, on an `ekg` object) creates a derived `ekg` object: the graph of
 its parent with filters applied. Fields: **Nome dell'analisi** (also the name of its file in
-`Analyses/` of the dataset: unique), **Descrizione**, **Filtri** (a list: add each filter as a tile
-and fill its fields). The filters are applied in this order, whatever the order of the list:
+`Analyses/` of the dataset: unique), **Descrizione**, **Filtri**. Each filter is a numbered card with
+its title, a readable summary of its values (e.g. "Durata delle tracce di order > 3600 s",
+"Intervallo temporale: dal 2021-05-01 09:05 al 2021-05-09 15:00") and the buttons to edit and delete
+it. **Aggiungi filtro** opens the list of the filters with their description; the chosen one opens
+its fields, saved with **Salva**. The filters are applied in this order, whatever the order of the
+list; when the cards are in another order, a notice above the button ("Ordine di applicazione
+diverso da quello di inserimento.") lists the order in which they will run. The notice appears only
+for a list whose field has a help text declaring the order, as **Filtri** has.
 
 | Order | Filter | Key in the configuration | Fields | Effect |
 |---|---|---|---|---|
@@ -159,8 +207,9 @@ configuration that excludes an activity of `order_process.csv`:
 distinct combination of the values the events have in the chosen **Tipi di entità**, linked to its
 events with `:OBSERVED` and weighted by their number, and `:DF_C` relationships between classes
 aggregated from the `:DF`. It has the visualizers **Grafo aggregato** (the class view first,
-then the standard ones) and **Statistiche del grafo aggregato**, and **Interrogazioni** with the
-group "Grafo aggregato". For `order_process.csv`, choose for example `Order`, `SupplierOrder`, `Item`
+then the standard ones; the same single bar as **Grafo**, with **Forma**, **Cerca** and **Esporta
+SVG**) and **Statistiche del grafo aggregato** (tiles and cards), and **Interrogazioni** with the
+group "Grafo aggregato" (they need no value, so they run as soon as they are chosen). For `order_process.csv`, choose for example `Order`, `SupplierOrder`, `Item`
 and `Invoice`.
 
 ## Exports

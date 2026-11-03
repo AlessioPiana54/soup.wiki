@@ -17,14 +17,16 @@ with `docker compose -p soup-tool down` (the volumes stay).
 
 | Container | Image | Ports | What it does |
 |---|---|---|---|
-| `soup-app` | built from `soup-app/Dockerfile` (nginx) | 4200 → 80 | Serves the frontend. |
-| `soup-engine` | built from `soup-server/Dockerfile` (Python 3.12.16) | 8080 | The backend: `/api/v3` and the package bundles, on waitress (one process, 8 threads). |
-| `soup-database` | `memgraph/memgraph-mage:3.13.2` | 7687 (Bolt), 7444 | Memgraph with the MAGE procedures. |
-| `soup-lab` | `memgraph/lab:3.13.2` | 3300 → 3000 | Memgraph Lab, the web interface of the database. |
+| `soup-app` | built from `soup-app/Dockerfile` (nginx) | 127.0.0.1:4200 → 80 | Serves the frontend. |
+| `soup-engine` | built from `soup-server/Dockerfile` (Python 3.12.16) | 127.0.0.1:8080 | The backend: `/api/v3` and the package bundles, on waitress (one process, 8 threads). |
+| `soup-database` | `memgraph/memgraph-mage:3.13.2` | 127.0.0.1:7687 (Bolt), 127.0.0.1:7444 | Memgraph with the MAGE procedures (no user, no password). |
+| `soup-lab` | `memgraph/lab:3.13.2` | 127.0.0.1:3300 → 3000 | Memgraph Lab, the web interface of the database. |
 | `volume-init` | `memgraph/memgraph-mage:3.13.2` | | One-off, before the backend: fixes the owner of the files of the volumes, then exits. |
 
-The browser reaches the backend directly at `http://127.0.0.1:8080`, so open the application from
-the machine that runs the stack (see "Known limitations" in the README).
+SOUP is for local use: every port is published on `127.0.0.1` only, so the stack is reachable
+from this machine and from nobody else on the network. The browser reaches the backend directly at
+`http://127.0.0.1:8080` (nginx has no proxy), and the backend accepts browser calls only from the app
+(`SOUP_CORS_ORIGINS`) with the header `X-Soup-Client` on every change: see [[Security]].
 
 ### The volumes
 
@@ -105,12 +107,14 @@ the second prints the version of Memgraph.
 Node **24.22.0** or later with npm 11 (`.nvmrc` at the root): `soup-app/package-lock.json` installs
 with `npm ci` only with npm 11. Python **3.12** (3.10 is supported).
 
+The backend runs in the environment of the project, `soup-server/.venv` (ignored by git), with the
+exact versions of `requirements.txt`. The Python of the system only creates it: nothing is installed
+into it.
+
 ```sh
-# backend: the libraries of the image plus pytest, ruff, vulture, mypy
-cd soup-server
-python -m venv .venv
-source .venv/Scripts/activate     # Git Bash on Windows; Linux and macOS: source .venv/bin/activate
-pip install -r requirements-dev.txt
+# backend: soup-server/.venv with the libraries of the image plus pytest, ruff, vulture, mypy
+cd soup-app
+npm run setup:server              # python ../soup-server/scripts/setup_venv.py
 
 # packages: @soup/sdk and the bundle (app/dist/index.js) of every package with an app/ part
 cd ../soup-packages
@@ -121,6 +125,31 @@ npm run build:packages
 cd ../soup-app
 npm ci
 ```
+
+`npm run setup:server` runs `soup-server/scripts/setup_venv.py` (standard library only, any Python
+3.10 or later): it creates `.venv` (or reuses it), upgrades pip, installs `requirements-dev.txt` and
+prints the Python of the environment and the versions of Flask, Werkzeug, pandas and numpy. Run it
+again after a change of `requirements*.txt`. The same by hand:
+
+```sh
+# Windows (PowerShell)
+cd soup-server
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+
+# Linux and macOS
+cd soup-server
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+Use that Python for the backend commands (`.venv\Scripts\python.exe` on Windows, `.venv/bin/python`
+on Linux and macOS) or activate the environment first (PowerShell `.venv\Scripts\Activate.ps1`, Git
+Bash `source .venv/Scripts/activate`, Linux and macOS `source .venv/bin/activate`). `app.py` and the
+e2e backend check at startup that Flask, Werkzeug, pandas and numpy have the versions of
+`requirements.txt`, and stop with a message otherwise (see [[Troubleshooting]]).
 
 ### Frontend against the Docker backend
 
@@ -138,7 +167,7 @@ backend of the stack.
 ```sh
 docker compose -p soup-tool stop flask
 cd soup-server
-MEMGRAPH_HOST=localhost SOUP_STORAGE_KIND=docker python app.py
+MEMGRAPH_HOST=localhost SOUP_STORAGE_KIND=docker .venv/bin/python app.py   # Windows: .venv\Scripts\python.exe app.py
 ```
 
 `app.py` runs the Flask development server on port 8080 with the same engine as the image

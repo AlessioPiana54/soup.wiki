@@ -46,7 +46,21 @@ id, limited by number of objects and size, used by `text`, `csv_table` and `ocel
 shared elements `soup-text`, `soup-markdown`, `soup-image`, `soup-table`, `soup-chart`,
 `soup-keyvalue`, `soup-file-link`, `soup-error`, `soup-report-view` and `soup-graph-view` (the graph
 drawn with `@dagrejs/dagre` 3.1.1 and d3: zoom, pan, search, selection, SVG export). A package that
-uses them requires `soup_base`.
+uses them requires `soup_base`. Their full API is in `soup-packages/soup_base/README.md`; what a
+visualizer uses most:
+
+| Element | Property, attribute or method | |
+|---|---|---|
+| `<soup-graph-view>` | `toolbar` | The commands of its own bar: `'full'` (default: node shape, relationships, search, SVG export, counts), `'none'` (no bar: the visualizer draws its own) or a list among `'shape'`, `'relationships'`, `'search'`, `'export'`, `'counts'` (always in the order of the bar). The attribute `toolbar` takes `full`, `none` or the names separated by spaces or commas; the property wins over it. |
+| | `openSearch(open?)` | Opens (`true`) or closes (`false`) the search panel; without argument toggles it. For a bar of the visualizer (`toolbar = 'none'`). |
+| | `searchVisible`, `toolbarCommands()` | Whether the search panel is open; the commands the bar shows. |
+| | `setNodeShape(shape)`, `exportSvg()`, `downloadSvg(filename?)` | Node shape (`'rect'` or `'circle'`), the drawing as SVG text, the SVG saved as a file. |
+| | `--soup-graph-height` | CSS variable: the height of the drawing (default `clamp(420px, calc(100dvh - 300px), 900px)`, `420px` below 768 px). |
+| `<soup-keyvalue>` | `variant="tiles"` | Every pair as a stat tile (the value large, the key under it, in a grid): the main numbers of a page. Without it, a list of pairs. |
+| `<soup-table>` | | Sticky header, alternate rows, numbers right-aligned, headers sortable with the keyboard. |
+
+**Grafo** and **Grafo aggregato** set `toolbar = 'none'` and draw one bar of their own, so no command
+appears twice.
 
 ## text
 
@@ -120,7 +134,7 @@ Requires `ekg`, `soup_base`; tools `memgraph`, `storage`.
 |---|---|---|
 | Visualizer **Grafo** | `ekg_views.graph` | Views of `ekg.graph_views`; actions `graph` `{view, limit, relations}`, `search` `{view, text, kind, offset, relations, label?}`, `node` `{view, id}`. |
 | Visualizer **Statistiche** | `ekg_views.stats` | Counts, time range, activities, entity types with empty values, columns with their role, composition and build times; notices of `ekg.stats_notices`. |
-| Visualizer **Interrogazioni** | `ekg_views.queries` | The queries of `ekg.queries`, by group; action `query` `{key, params}`. |
+| Visualizer **Interrogazioni** | `ekg_views.queries` | The queries of `ekg.queries`, by group; action `query` `{key, params}`. A query runs as soon as it is chosen when its form is valid with the defaults; the results stay in memory for the page (see below). |
 | Exporter **JSON del grafo** | `ekg_views.json` | The parts of `ekg.json_parts` chosen in **Contenuto**. |
 
 | Extension point | Contract | Own contributions |
@@ -133,6 +147,14 @@ Requires `ekg`, `soup_base`; tools `memgraph`, `storage`.
 Every query, view and part declares the kinds it applies to (`ekg`, and `ekg_class` whose graph
 contains the parent's EKG). Variable: `SOUP_EKG_VIEWS_MAX_LIMIT` (`2000`), the maximum number of
 graph elements drawn. Smoke test on a real Memgraph: `ekg_views/tests/memgraph_smoke.py`.
+
+**Immediate queries.** The rule comes only from the `fields` of a `GraphQuery`: a query whose
+fields are all optional or have a `default` (or that has no field) runs as soon as it is chosen in
+**Interrogazioni**; one with a field `required=True` and no `default` waits for **Esegui**. The
+fields of `limit_fields()` (`limit` "Righe", default 100, and `offset` "Dalla riga", default 0) keep
+a query immediate; `Field("type", "Tipo di entità", required=True)` makes it wait. In the frontend
+the rule is `canRunAtOnce(query)` (`ekg_views/app/src/queries.ts`); results are kept by query and
+values (`resultKey`), and **Esegui** always asks again.
 
 ## ekg_analysis
 

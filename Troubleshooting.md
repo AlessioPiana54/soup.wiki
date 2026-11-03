@@ -63,23 +63,30 @@ EKGs imported from OCEL before the relationships entered the graph do not have t
 build step reads; **Statistiche** says so. Import the file again with **OCEL 2.0 come EKG su
 Memgraph**, or run **Scomponi in EKG** again on its tables.
 
-## The end-to-end tests fail with a 500 when installing a package
+## "Requirements check failed" (or a 500 with `_max_content_length`)
 
 ```
-Error: install soup_base
-Expected: 201
-Received: 500
+Requirements check failed: this Python does not have the libraries of requirements.txt.
+  Python in use: C:\Users\me\AppData\Local\Programs\Python\Python312\python.exe
+  Flask: found 2.3.3, required ==3.1.3
+  pandas: found 3.0.6, required ==2.2.3
 ```
 
-`npm run e2e` starts its backend with the `python` found on the `PATH`. If that is a system Python
-with other versions of the libraries (for example another Flask or pandas 3), the backend fails.
-Activate the virtual environment before running the tests:
+`app.py` or the e2e backend (`python -m tests.e2e_server`) was started with a Python whose
+libraries are not the ones of `requirements.txt`, usually the Python of the system. Before this
+check the server started anyway and failed later: `npm run e2e` reported `Error: install soup_base`,
+`Expected: 201, Received: 500`, and the backend `'SoupRequest' object has no attribute
+'_max_content_length'`. Prepare the environment of the project and use its Python:
 
 ```sh
-source soup-server/.venv/Scripts/activate      # Git Bash on Windows; Linux and macOS: source soup-server/.venv/bin/activate
-python -c "from importlib.metadata import version; print(version('flask'), version('pandas'))"   # 3.1.3 2.2.3
-cd soup-app && npm run e2e
+cd soup-app
+npm run setup:server          # creates or updates soup-server/.venv, prints the versions
+npm run e2e                   # finds soup-server/.venv by itself
 ```
+
+Run `app.py` with `soup-server/.venv/Scripts/python.exe` (Windows) or `soup-server/.venv/bin/python`
+(Linux and macOS), or activate the environment first. `SOUP_PYTHON` chooses the Python of the e2e
+backend; `SOUP_SKIP_REQUIREMENTS_CHECK=1` starts without the check (at your own risk).
 
 ## The health is "degraded"
 
@@ -90,6 +97,14 @@ Docker Desktop must be running and the container `SOUP_CONTAINER_NAME` must exis
 
 ## The page opens but shows no data from another machine
 
-The frontend calls the backend at `http://127.0.0.1:8080` (the production build uses
-`src/environments/environment.ts`), so it works only on the machine that runs the stack. The `/api/`
-proxy in `soup-app/nginx.conf` does not reach the backend container.
+SOUP is for local use: `docker-compose.yaml` publishes its ports on `127.0.0.1` only, and the
+frontend calls the backend at `http://127.0.0.1:8080` (`src/environments/environment.ts`; nginx has
+no proxy). It works only on the machine that runs the stack, on purpose: see [[Security]].
+
+## "Missing header X-Soup-Client" or "Origin ... not allowed" (403)
+
+The backend refuses a request that changes data without the header `X-Soup-Client: 1`, or coming
+from a page that is not the app ([[Security]]). From a script or curl, add `-H "X-Soup-Client: 1"`.
+If you serve the app from another address (another port of `ng serve`, a different host name), add
+its origin to `SOUP_CORS_ORIGINS`: otherwise the browser also blocks its calls (CORS errors in the
+console).

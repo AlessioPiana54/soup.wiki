@@ -7,6 +7,10 @@ the routes actually served.
 
 ## Conventions
 
+- **Requests that change data** (`POST`, `PUT`, `PATCH`, `DELETE`) must carry the header
+  `X-Soup-Client: 1`, otherwise `403`; with an `Origin` header, it must be one of
+  `SOUP_CORS_ORIGINS` (the app) or the backend's own, otherwise `403`. CORS answers only the
+  origins of the app. See [[Security]].
 - **Envelope.** Every JSON answer, errors included, is
   `{"http_status_code": <int>, "message": "<text>", "response_data": <data>}`.
 - **Errors.** Domain errors map to statuses: invalid input `400`, forbidden `403` (e.g. installing
@@ -34,7 +38,7 @@ The examples use `curl` against a running stack and the files of the repository.
 ```sh
 curl http://localhost:8080/api/v3/health
 curl http://localhost:8080/api/v3/preferences/visualizer.ekg
-curl -X PUT -H "Content-Type: application/json" -d '{"value": "ekg_views.graph"}' \
+curl -H "X-Soup-Client: 1" -X PUT -H "Content-Type: application/json" -d '{"value": "ekg_views.graph"}' \
      http://localhost:8080/api/v3/preferences/visualizer.ekg
 ```
 
@@ -50,17 +54,17 @@ curl -X PUT -H "Content-Type: application/json" -d '{"value": "ekg_views.graph"}
 ```sh
 curl "http://localhost:8080/api/v3/importers?filename=order_process.csv"
 
-curl -F file=@soup-app/public/help/order_process.csv -F importer_id=csv_ekg.csv \
+curl -H "X-Soup-Client: 1" -F file=@soup-app/public/help/order_process.csv -F importer_id=csv_ekg.csv \
      http://localhost:8080/api/v3/imports/inspect
 
-curl -F file=@soup-app/public/help/order_process.csv -F importer_id=csv_ekg.csv \
+curl -H "X-Soup-Client: 1" -F file=@soup-app/public/help/order_process.csv -F importer_id=csv_ekg.csv \
      -F name=order_process \
      -F 'options={"event_id": "EventID", "timestamp": "Timestamp", "activity": "Activity",
                   "entities": ["Order", "SupplierOrder", "Item", "Invoice", "Payment", "Tray"],
                   "values": ["Actor"]}' \
      http://localhost:8080/api/v3/imports
 
-curl -F file=@soup-packages/ocel/tests/fixtures/orders.json -F importer_id=ocel.ekg -F name=orders \
+curl -H "X-Soup-Client: 1" -F file=@soup-packages/ocel/tests/fixtures/orders.json -F importer_id=ocel.ekg -F name=orders \
      http://localhost:8080/api/v3/imports
 ```
 
@@ -79,9 +83,9 @@ curl -F file=@soup-packages/ocel/tests/fixtures/orders.json -F importer_id=ocel.
 ```sh
 curl http://localhost:8080/api/v3/objects
 curl "http://localhost:8080/api/v3/objects/exists?name=order_process"
-curl -X PUT -H "Content-Type: application/json" -d '{"description": "The example log"}' \
+curl -H "X-Soup-Client: 1" -X PUT -H "Content-Type: application/json" -d '{"description": "The example log"}' \
      http://localhost:8080/api/v3/objects/<id>
-curl -X DELETE "http://localhost:8080/api/v3/objects/<id>?cascade=true"
+curl -H "X-Soup-Client: 1" -X DELETE "http://localhost:8080/api/v3/objects/<id>?cascade=true"
 ```
 
 ## Operations
@@ -97,18 +101,18 @@ curl "http://localhost:8080/api/v3/operations?objects=<id>"
 curl "http://localhost:8080/api/v3/operations/ekg_analysis.new/fields?objects=<id>"
 
 # an analysis without the events of one activity
-curl -X POST -H "Content-Type: application/json" \
+curl -H "X-Soup-Client: 1" -X POST -H "Content-Type: application/json" \
      -d '{"objects": ["<id>"], "params": {"name": "without create order",
           "filters": [{"variant": "excludeActivities", "values": {"activities": ["Create_Order"]}}]}}' \
      http://localhost:8080/api/v3/operations/ekg_analysis.new/run
 
 # the aggregated graph
-curl -X POST -H "Content-Type: application/json" \
+curl -H "X-Soup-Client: 1" -X POST -H "Content-Type: application/json" \
      -d '{"objects": ["<id>"], "params": {"name": "order_process aggregato", "entity_types": ["Order", "Item"]}}' \
      http://localhost:8080/api/v3/operations/ekg_class_graph.build/run
 
 # rebuild the graph of an object in Memgraph
-curl -X POST -H "Content-Type: application/json" -d '{"objects": ["<id>"], "params": {"force": true}}' \
+curl -H "X-Soup-Client: 1" -X POST -H "Content-Type: application/json" -d '{"objects": ["<id>"], "params": {"force": true}}' \
      http://localhost:8080/api/v3/operations/ekg.load/run
 ```
 
@@ -128,11 +132,11 @@ curl http://localhost:8080/api/v3/objects/<id>/visualizers
 curl http://localhost:8080/api/v3/objects/<id>/visualizers/ekg_views.stats/data
 
 # the graph with the object view (OCEL relationships), at most 100 edges
-curl -X POST -H "Content-Type: application/json" -d '{"view": "object", "limit": 100, "relations": ["REL"]}' \
+curl -H "X-Soup-Client: 1" -X POST -H "Content-Type: application/json" -d '{"view": "object", "limit": 100, "relations": ["REL"]}' \
      http://localhost:8080/api/v3/objects/<id>/visualizers/ekg_views.graph/actions/graph
 
 # a query of Interrogazioni
-curl -X POST -H "Content-Type: application/json" -d '{"key": "qualifiers", "params": {}}' \
+curl -H "X-Soup-Client: 1" -X POST -H "Content-Type: application/json" -d '{"key": "qualifiers", "params": {}}' \
      http://localhost:8080/api/v3/objects/<id>/visualizers/ekg_views.queries/actions/query
 
 # the JSON of the graph, two parts only
@@ -148,14 +152,14 @@ curl -o graph.json "http://localhost:8080/api/v3/objects/<id>/export/ekg_views.j
 | POST | `/api/v3/packages/<name>/enable` | `409` if a required package is not active. |
 | POST | `/api/v3/packages/<name>/disable` | `409` with the dependents if active packages need it; `?cascade=true` disables them too. |
 | DELETE | `/api/v3/packages/<name>` | Uninstall an installed package (shipped ones can only be disabled). `403` unless installation is allowed. |
-| GET | `/api/v3/packages/<name>/app/<path>` | The files of the package's `app/dist`, with an ETag based on its version. |
+| GET | `/api/v3/packages/<name>/app/<path>` | The files of the package's `app/dist`, each with its own ETag (version, size and modification time of the file): a rebuilt bundle is fetched again even with the same version. |
 | GET | `/api/v3/frontend/manifest` | `[{name, version, module_url, requires}]` of the active packages with an `app/` part, dependencies first. |
 
 ```sh
 curl http://localhost:8080/api/v3/packages
-curl -X POST "http://localhost:8080/api/v3/packages/ekg_class_graph/disable"
-curl -X POST "http://localhost:8080/api/v3/packages/ekg_class_graph/enable"
-curl -F file=@soup-packages/dist/records-1.0.0.zip http://localhost:8080/api/v3/packages
+curl -H "X-Soup-Client: 1" -X POST "http://localhost:8080/api/v3/packages/ekg_class_graph/disable"
+curl -H "X-Soup-Client: 1" -X POST "http://localhost:8080/api/v3/packages/ekg_class_graph/enable"
+curl -H "X-Soup-Client: 1" -F file=@soup-packages/dist/records-1.0.0.zip http://localhost:8080/api/v3/packages
 curl http://localhost:8080/api/v3/frontend/manifest
 ```
 

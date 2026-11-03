@@ -75,6 +75,43 @@ Giacché, with Sara Pettinari.
 - The unit tests of the packages resolve `@soup/sdk` to its sources, so they pass on a fresh
   checkout before any build.
 
+### Interface, immediate queries, Python environment and lint without warnings
+
+- **Layout**: design tokens (`--soup-*`: spaces 4-48, radii, shadows, colors, primary `#ffac1c`)
+  in `soup-app/src/styles.scss`, read also by the packages with fallback values; the same width and
+  margins on every page; the footer at the bottom of the page instead of over the content, with the
+  current year; responsive down to 390 px; visible keyboard focus and AA contrast.
+- **Object page**: **Esporta** in the header; the **Azioni** panel as cards by group (name,
+  description, kind produced, icon) with the form in a side panel (`soup-side-panel`: Esc, focus
+  kept inside and given back to the card), errors above the fields and the waiting state on
+  **Esegui**.
+- **Nuova analisi**: filters as numbered cards with a readable summary, **Aggiungi filtro** with the
+  list of the filters and their description, and the notice when the order of application differs
+  from the order of the cards (only for a field with a help text).
+- **Graph**: `<soup-graph-view>` gets the property `toolbar` (`'full'`, `'none'` or a list of
+  commands) and `openSearch()`; **Grafo** and **Grafo aggregato** have one bar, grouped; the graph
+  is fitted and centered in an area that follows the window (at least 420 px); edge labels on a
+  light rounded box, also in the SVG export.
+- **Statistics and tables**: `<soup-keyvalue variant="tiles">` for the main numbers, cards in a
+  grid, tables with a sticky header, alternate rows, numbers right-aligned and keyboard sorting;
+  the same notices everywhere. Workspace, Import and Packages with uniform rows and cards, named
+  action buttons and an empty workspace that links to Import.
+- **Immediate queries**: in **Interrogazioni** a query whose fields are all optional or have a
+  default runs as soon as it is chosen; results kept for the page by query and values; **Esegui**
+  runs again; a superseded answer is dropped.
+- **Python environment**: `soup-server/.venv` as the environment of the project, prepared by
+  `npm run setup:server` (`soup-server/scripts/setup_venv.py`); the e2e tests use it by themselves
+  (`SOUP_PYTHON` chooses another one). `app.py` and the e2e backend check at startup that Flask,
+  Werkzeug, pandas and numpy have the versions of `requirements.txt` (`soup/startup/
+  requirements_check.py`) and stop with a clear message otherwise
+  (`SOUP_SKIP_REQUIREMENTS_CHECK=1` skips it).
+- **Lint without warnings**: `npm run lint` of `soup-packages` and `soup-app` with
+  `--max-warnings=0`.
+- **Security for local use**: every port of `docker-compose.yaml` on `127.0.0.1`; CORS only for
+  the origins of the app (`SOUP_CORS_ORIGINS`); the header `X-Soup-Client: 1` required on the
+  requests that change data (added by an Angular interceptor) and their `Origin` checked, `403`
+  otherwise; the unused `/api/` proxy of nginx and `environment.prod.ts` removed ([[Security]]).
+
 ### Documentation
 
 - New README and this wiki; MIT license with the copyright of the 2026 changes added next to the

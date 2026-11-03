@@ -5,6 +5,9 @@ active and `npm ci` done in `soup-packages` and `soup-app`.
 
 ## Backend
 
+With the Python of `soup-server/.venv` (`npm run setup:server` in `soup-app`, see [[Installation]]),
+activated or called by its path:
+
 ```sh
 cd soup-server
 python -m pytest                     # soup-server/tests and soup-packages/*/tests
@@ -26,6 +29,7 @@ behaviour:
 | `test_cypher_compatibility.py` | No query uses what the Memgraph of `docker-compose.yaml` lacks; the images of compose and of the smoke tests match. |
 | `test_legacy_routes.py` | The served routes equal `tests/fixtures/api_v3_routes.json` (regenerate with `python -m tests.tools.dump_v3_routes`). |
 | `test_requirements.py` | numpy, pandas, neo4j and docker are pinned and satisfy the `python_dependencies` of every package. |
+| `test_requirements_check.py` | The check at startup of `app.py` and of the e2e backend (`soup/startup/requirements_check.py`): the right versions of Flask, Werkzeug, pandas and numpy pass; a wrong or missing one stops with the Python in use, the versions and the command; `SOUP_SKIP_REQUIREMENTS_CHECK=1` skips it. |
 | `test_build_step_orders.py` | The build steps of the shipped packages have distinct orders. |
 | `test_compose_storage.py` | The backend of compose has no Docker socket, uses the `local` storage on the shared volume and runs as the UID/GID of Memgraph. |
 | `test_ci_workflow.py` | The workflow uses the Python, Node and Memgraph versions of the Dockerfiles and of compose. |
@@ -34,7 +38,7 @@ behaviour:
 
 ```sh
 cd soup-packages
-npm run lint                         # eslint (complexity and function length limits), knip, tsc of the SDK
+npm run lint                         # eslint --max-warnings=0 (complexity and function length limits), knip, tsc of the SDK
 npm test                             # Vitest in jsdom: */app/test and sdk/test
 npm run build:packages               # the SDK, then type check and esbuild of every app/ -> app/dist/index.js
 npm run pack -- ocel                 # dist/ocel-1.0.0.zip
@@ -43,11 +47,15 @@ npm run pack -- ocel                 # dist/ocel-1.0.0.zip
 In the unit tests `@soup/sdk` is resolved to its sources (`vitest.config.mjs`), so they do not need
 a build first.
 
+Both `npm run lint` (here and in `soup-app`) fail on a single eslint warning (`--max-warnings=0`):
+the complexity limit (10) and the length of functions (60 lines) are warnings in the eslint
+configurations, and they stop the lint, locally and in CI, like errors.
+
 ## Host frontend
 
 ```sh
 cd soup-app
-npm run lint                         # ng lint, knip, tsc of the app, of the specs and of e2e/
+npm run lint                         # ng lint --max-warnings=0, knip, tsc of the app, of the specs and of e2e/
 npm run test:v3                      # unit tests once: @angular/build:unit-test with Vitest and jsdom
 npm test                             # the same, in watch mode
 npm run build                        # production build
@@ -57,8 +65,12 @@ npm run e2e                          # Playwright, with the installed Chrome
 The end-to-end tests start their own servers on their own ports, never the ones of the Docker
 stack: the backend `python -m tests.e2e_server` (in-memory catalog and preferences, no Memgraph;
 the specs install the packages they need from zips) on 8081, and `ng serve --configuration e2e` on
-4201. The backend is started with the `python` found on the `PATH`: it must be the one of the
-virtual environment (see [[Troubleshooting]]).
+4201. The backend is started with the Python of `SOUP_PYTHON`, if set; otherwise with the one of
+`soup-server/.venv` when it exists (`Scripts\python.exe` on Windows, `bin/python` elsewhere: no need
+to activate it); otherwise with the `python` on the `PATH`, with a hint to run
+`npm run setup:server`. At startup it checks the versions of `requirements.txt` and stops with a
+clear message if they differ (see [[Troubleshooting]]). In CI there is no `.venv`: the backend runs
+with the `python` of `setup-python`, which has `requirements.txt` installed.
 
 ## Smoke tests on Memgraph
 

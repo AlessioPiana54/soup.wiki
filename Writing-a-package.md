@@ -273,6 +273,56 @@ export class SoupPkgRecordsTable extends HTMLElement implements SoupVisualizerEl
 defineSoupElement('soup-pkg-records-table', SoupPkgRecordsTable);
 ```
 
+### The look: design tokens and shared elements
+
+The host defines the design tokens as CSS custom properties on `:root`
+(`soup-app/src/styles.scss`). Custom properties cross the shadow DOM, so the styles of an element
+can read them; always give the fallback value, so the element looks the same where the host does
+not define them (a test in jsdom, another page):
+
+| Tokens | Values (fallbacks) |
+|---|---|
+| `--soup-space-1` … `--soup-space-7` | `4px`, `8px`, `12px`, `16px`, `24px`, `32px`, `48px` |
+| `--soup-radius-sm`, `--soup-radius-md`, `--soup-radius-lg` | `4px`, `8px`, `12px` |
+| `--soup-shadow-sm`, `--soup-shadow-md`, `--soup-shadow-lg` | `0 1px 2px rgba(16, 24, 40, 0.06)`, `0 4px 12px rgba(16, 24, 40, 0.1)`, `0 12px 32px rgba(16, 24, 40, 0.18)` |
+| `--soup-primary`, `--soup-primary-strong`, `--soup-on-primary`, `--soup-primary-soft` | `#ffac1c` (backgrounds), `#b86e00` (as text or border on white), `#1f1300` (text on the primary), `#fff4e0` |
+| `--soup-text`, `--soup-text-muted` | `#212529`, `#5c636a` |
+| `--soup-border`, `--soup-border-soft` | `#d0d7de`, `#eaeef2` |
+| `--soup-surface`, `--soup-surface-alt` | `#fff`, `#f6f8fa` |
+| `--soup-focus` | `#0b5ed7` (the outline of `:focus-visible`) |
+| `--soup-notice-bg`, `--soup-notice-border`, `--soup-notice-text` | `#fff8e1`, `#997404`, `#664d03` |
+| `--soup-danger-bg`, `--soup-danger-border`, `--soup-danger-text` | `#fdecee`, `#b02a37`, `#842029` |
+
+The colors of text keep a contrast of at least 4.5:1 (AA) on white. For example:
+
+```ts
+const CSS = `
+  .card { padding: var(--soup-space-4, 16px); border: 1px solid var(--soup-border, #d0d7de); border-radius: var(--soup-radius-md, 8px); }
+  .info { color: var(--soup-text-muted, #5c636a); }
+  :focus-visible { outline: 2px solid var(--soup-focus, #0b5ed7); outline-offset: 2px; }
+`;
+```
+
+With `requires: ["soup_base"]` an element can also use the shared elements by tag (their API is in
+[[Package reference]]): `<soup-keyvalue variant="tiles">` for the main numbers of a page, and
+`<soup-graph-view>` for a graph; a visualizer with its own commands sets `toolbar = 'none'` and
+calls `openSearch()`, `setNodeShape()` and `exportSvg()` from its bar, so no command appears twice:
+
+```ts
+const graph = document.createElement('soup-graph-view') as SoupGraphViewElement;
+graph.toolbar = 'none';                 // or ['search', 'counts'], or the attribute toolbar="search counts"
+graph.data = this.data.graph;
+search.addEventListener('click', () => graph.openSearch());
+```
+
+The types of these elements are copied into the package (as `soup-base.ts` in `ekg_views`): the
+code of `soup_base` is never imported.
+
+A query contributed to `ekg.queries` (a `GraphQuery`) runs as soon as it is chosen in
+**Interrogazioni** when all its fields are optional or have a `default`; give a default to every
+field that can have one (as `limit_fields()` does), and mark `required=True` only what the user has
+to type.
+
 ## 5. Exporter
 
 <!-- file: server/records.py -->
