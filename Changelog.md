@@ -116,3 +116,19 @@ Giacché, with Sara Pettinari.
 
 - New README and this wiki; MIT license with the copyright of the 2026 changes added next to the
   original one.
+- A shorter README: the details moved to these pages.
+
+## Credits
+
+- **Original author:** Alessio Giacché.
+- **Contributors:** Sara Pettinari; research activities with Lorenzo Rossi.
+- **Plugin architecture, package system and v3 API by Alessio Pianaroli (2026):**
+  - the core as a mediator of typed objects, contributions, tools, extension points and events;
+  - the package system: manifests, loading, runtime installation from zips, frontends as Web
+    Components with `@soup/sdk`;
+  - the `/api/v3` HTTP API and the new host pages (import, workspace, object page, packages);
+  - the EKG, OCEL, analysis, views and aggregated-graph packages, with the relationships of OCEL
+    2.0 in the graph;
+  - the backend without access to Docker, the test suites and the continuous integration.
+
+The original project is [soup-ocpm/soup](https://github.com/soup-ocpm/soup).

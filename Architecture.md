@@ -12,6 +12,41 @@ soup-server/     host backend (Python 3.12, Flask 3.1)
 soup-packages/   the packages (server/ + app/ each) and sdk/ (@soup/sdk)
 ```
 
+| ProM | SOUP |
+|---|---|
+| Package | Package in `soup-packages/` or installed from a zip at `/packages` |
+| Object pool | Workspace (`/workspace`), with the provenance of the objects |
+| `@Plugin` with input/output types | Operation (inputs by kind → produced kinds) |
+| Import plug-in | Importer |
+| `@Visualizer` | Visualizer (`/o/:id`, chosen per kind and remembered) |
+| Export plug-in | Exporter |
+
+## Containers
+
+```mermaid
+flowchart LR
+  browser["Browser"]
+  app["soup-app<br/>nginx + Angular, port 4200"]
+  engine["soup-engine<br/>Flask API /api/v3 on waitress, port 8080"]
+  db["soup-database<br/>Memgraph 3.13.2, ports 7687 and 7444"]
+  lab["soup-lab<br/>Memgraph Lab, port 3300"]
+  init["volume-init<br/>one-off, then exits"]
+  vol[("soup-volume<br/>/soup")]
+  pkgs[("soup-installed-packages<br/>/data/soup-packages")]
+
+  browser -->|"pages"| app
+  browser -->|"REST /api/v3 and package bundles"| engine
+  engine -->|"Bolt"| db
+  lab -->|"Bolt"| db
+  engine -->|"writes datasets, catalog, preferences"| vol
+  db -->|"LOAD CSV"| vol
+  engine --- pkgs
+  init -.->|"gives the files to the memgraph user"| vol
+  init -.-> pkgs
+```
+
+Ports, images and volumes are in [[Installation]].
+
 ## The core is a mediator
 
 The core knows typed objects, contributions, tools, extension points and events. It does not import
@@ -70,6 +105,20 @@ The core registers importers, operations, visualizers and exporters as `<package
 `pairs`, `date`, `datetime`, `file`, `items`), validated by the core before a contribution sees
 them. Reports are lists of blocks built with `soup.core.contracts.report` (`text`, `markdown`,
 `image`, `svg`, `table`, `graph`, `chart`, `keyvalue`, `file`, `error`).
+
+### From a file to an object
+
+```mermaid
+flowchart TD
+  file["File chosen in /import"] --> importers{"Importers that accept<br/>its extension"}
+  importers -->|"the user picks one,<br/>sets its fields"| object[("Typed object<br/>in the workspace")]
+  object --> visualizers["Visualizers of its kind<br/>(page /o/:id)"]
+  object --> operations["Operations of its kind<br/>(Azioni)"]
+  operations --> derived[("Derived object<br/>parents = inputs")]
+  derived --> visualizers
+  object --> exporters["Exporters of its kind<br/>(Esporta)"]
+  exporters --> download["Downloaded file"]
+```
 
 ## Tools
 
@@ -145,7 +194,7 @@ flowchart LR
 ```
 
 `build_ekg` stages the dataset and builds its graph; the object stores a `graph_key`. Opening an
-object calls `ensure_loaded`: if another graph is loaded, the graph is rebuilt from the dataset
-files and the states of the derived objects (analyses, aggregated graph) are applied from the root
-down. An importer may stage extra files with the dataset for its own build step (the OCEL
-relationships).
+object calls `ensure_loaded`: if another graph is loaded, or the database is empty because Memgraph
+restarted, the graph is rebuilt from the dataset files and the states of the derived objects
+(analyses, aggregated graph) are applied from the root down. An importer may stage extra files with
+the dataset for its own build step (the OCEL relationships).

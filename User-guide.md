@@ -35,7 +35,7 @@ object). Its fields, with the columns of the file as choices:
 | Field | Type | |
 |---|---|---|
 | **ID evento** | column, required | The event id. |
-| **Timestamp** | column, required | The time of the event (see the formats in the README). |
+| **Timestamp** | column, required | The time of the event, in a format Memgraph's `localDateTime` reads: `YYYY-MM-DDThh:mm:ss[.mmm]`, `YYYY-MM-DDThh:mm`, `YYYYMMDDThhmmss`, `YYYYMMDDThhmm` or `YYYYMMDDThh`. |
 | **Attività** | column, required | The activity. |
 | **Colonne entità** | columns | Become `:Entity` nodes linked to the events with `:CORR` and `:DF`. A cell may hold several entities separated by commas. With at least two, the preview shows the diagram of their multiplicities. |
 | **Colonne valore** | columns | Stay properties of the `:Event` nodes. |

@@ -78,12 +78,12 @@ They run every query of `ekg_views` (with the build step of the OCEL relationshi
 `ekg_analysis` against a real Memgraph, on a small sample graph. Each empties the database first.
 
 ```sh
-docker run -d --rm --name ekg-views-smoke -p 17687:7687 memgraph/memgraph-mage:3.13.2
+docker run -d --rm --name ekg-views-smoke -p 17687:7687 memgraph/memgraph:3.13.2
 cd soup-server
 python ../soup-packages/ekg_views/tests/memgraph_smoke.py        # default bolt://localhost:17687
 docker stop ekg-views-smoke
 
-docker run -d --rm --name ekg-analysis-smoke -p 17688:7687 memgraph/memgraph-mage:3.13.2
+docker run -d --rm --name ekg-analysis-smoke -p 17688:7687 memgraph/memgraph:3.13.2
 python ../soup-packages/ekg_analysis/tests/memgraph_smoke.py     # default bolt://localhost:17688
 docker stop ekg-analysis-smoke
 ```
@@ -92,15 +92,16 @@ Never point them at a Memgraph with data you want to keep.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request, one job per area, with caches of
-pip, npm and the Docker layers:
+`.github/workflows/ci.yml` runs on every push and pull request
+([`.github/workflows/README.md`](https://github.com/AlessioPiana54/soup/blob/master/.github/workflows/README.md)),
+one job per area, with caches of pip, npm and the Docker layers:
 
 | Job | Steps |
 |---|---|
 | `backend` | `pip install -r requirements-dev.txt`, `python -m pytest` on Python 3.10 and 3.12.16; `python scripts/lint.py` on 3.12.16. |
 | `packages` | `npm ci`, `npm run lint`, `npm test`, `npm run build:packages`, `npm run pack -- ocel`. |
 | `app` | `npm ci` in `soup-packages` and `soup-app`, `npm run lint`, `npm run test:v3`, `npm run build`, Chrome for Playwright, `npm run e2e`; the Playwright results are kept when it fails. |
-| `memgraph` | A `memgraph/memgraph-mage:3.13.2` service and the two smoke tests. |
+| `memgraph` | A `memgraph/memgraph:3.13.2` service and the two smoke tests. |
 | `docker` | The build of the two images, without pushing them. |
 
 Python and Node are the versions of the Dockerfiles (3.12.16, 24.22.0); `test_ci_workflow.py` fails

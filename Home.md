@@ -17,7 +17,7 @@ the application runs.
 | [[Security]] | Local use only: ports on 127.0.0.1, protection from the requests of other sites, trusted packages. |
 | [[Package reference]] | Each shipped package: contributions, kinds, extension points, events, variables. |
 | [[Testing and CI]] | The test suites, the lint, the smoke tests on Memgraph and the GitHub Actions workflow. |
-| [[Troubleshooting]] | Ports, `vm.max_map_count`, volume permissions, legacy datasets, Python environments. |
+| [[Troubleshooting]] | Ports, `vm.max_map_count`, volume permissions, legacy datasets, Python environments, known limitations. |
 | [[Changelog]] | What changed in the 2026 rework, by area. |
 
 ## Examples used in these pages
@@ -33,4 +33,9 @@ the application runs.
 More event logs are in [soup-validation](https://github.com/soup-ocpm/soup-validation).
 
 SOUP is released under the MIT License. Original author: Alessio Giacché; contributors: Sara
-Pettinari; plugin architecture, package system and v3 API by Alessio Pianaroli (2026).
+Pettinari; research activities with Lorenzo Rossi; plugin architecture, package system and v3 API by
+Alessio Pianaroli (2026). The details are in [[Changelog]].
+
+> 💭 Our tool is called _Soup_, with a logo showcasing a mix of rainbow noodles, symbolizing the
+> dynamic and interconnected flow of object-centric process mining, much like the iconic image of
+> rainbow spaghetti.

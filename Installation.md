@@ -12,16 +12,17 @@ docker compose -p soup-tool up --build
 ```
 
 Then open [http://localhost:4200](http://localhost:4200). `-p soup-tool` is the project name: the
-volumes are called `soup-tool_soup-volume` and `soup-tool_soup-installed-packages`. Stop the stack
-with `docker compose -p soup-tool down` (the volumes stay).
+volumes are called `soup-tool_soup-volume`, `soup-tool_soup-installed-packages` and so on. Stop the
+stack with `docker compose -p soup-tool down` (the volumes stay; do not add `-v`, which removes the
+datasets).
 
 | Container | Image | Ports | What it does |
 |---|---|---|---|
 | `soup-app` | built from `soup-app/Dockerfile` (nginx) | 127.0.0.1:4200 → 80 | Serves the frontend. |
 | `soup-engine` | built from `soup-server/Dockerfile` (Python 3.12.16) | 127.0.0.1:8080 | The backend: `/api/v3` and the package bundles, on waitress (one process, 8 threads). |
-| `soup-database` | `memgraph/memgraph-mage:3.13.2` | 127.0.0.1:7687 (Bolt), 127.0.0.1:7444 | Memgraph with the MAGE procedures (no user, no password). |
+| `soup-database` | `memgraph/memgraph:3.13.2` | 127.0.0.1:7687 (Bolt), 127.0.0.1:7444 | Memgraph (no user, no password). |
 | `soup-lab` | `memgraph/lab:3.13.2` | 127.0.0.1:3300 → 3000 | Memgraph Lab, the web interface of the database. |
-| `volume-init` | `memgraph/memgraph-mage:3.13.2` | | One-off, before the backend: fixes the owner of the files of the volumes, then exits. |
+| `volume-init` | `alpine:3.24.3` | | One-off, before the backend: fixes the owner of the files of the volumes, then exits. |
 
 SOUP is for local use: every port is published on `127.0.0.1` only, so the stack is reachable
 from this machine and from nobody else on the network. The browser reaches the backend directly at
@@ -38,17 +39,36 @@ from this machine and from nobody else on the network. The browser reaches the b
   `csv_table/`, `ocel/`). The backend writes them; Memgraph reads the CSVs with `LOAD CSV`.
 - `soup-installed-packages`, mounted on `/data/soup-packages` in `soup-engine`: the packages
   installed from zips and the enabled/disabled state of every package.
+- `memgraph-data`, `memgraph-etc` and `memgraph-log`, mounted on `/var/lib/memgraph`, `/etc/memgraph`
+  and `/var/log/memgraph` in `soup-database`: the Memgraph image declares these paths as `VOLUME`, and
+  naming them leaves no anonymous volumes after a `down`. None of them needs a backup.
+
+Persistence of Memgraph is off (`--storage-snapshot-interval-sec=0`,
+`--storage-snapshot-on-exit=false`, `--storage-wal-enabled=false`,
+`--data-recovery-on-startup=false`): the graph can always be rebuilt from the dataset files, so
+Memgraph starts empty and the backend rebuilds the graph when an object is opened. `memgraph-data`
+still takes about 390 MB, even with an empty database: it is space that the internal RocksDB stores of
+Memgraph reserve, not the graph.
+
+`soup-database`, `soup-lab`, `soup-engine` and `soup-app` have `restart: unless-stopped`: they come back after a
+crash, and when Docker starts, unless they were stopped. If Memgraph restarts alone, the backend
+rebuilds the graph when an object is opened ([[Troubleshooting]]).
+
+`memgraph-etc` is filled from the image only when it is created. After changing the Memgraph tag,
+remove it with the stack stopped (`docker volume rm soup-tool_memgraph-etc`), so the `memgraph.conf`
+of the new image is used.
 
 The backend runs as user `soup` with the UID and GID of the `memgraph` user of the Memgraph image,
 so both can read and write the same files. Check them when changing the Memgraph tag:
 
 ```sh
-docker run --rm --entrypoint id memgraph/memgraph-mage:3.13.2 memgraph
+docker run --rm --entrypoint id memgraph/memgraph:3.13.2 memgraph
 # uid=101(memgraph) gid=103(memgraph) groups=103(memgraph)
 ```
 
-They are `ARG SOUP_UID=101` and `ARG SOUP_GID=103` in `soup-server/Dockerfile`. `volume-init` runs
-at every `up` and gives to `memgraph` only the files with another owner (for example the files that
+They are `ARG SOUP_UID=101` and `ARG SOUP_GID=103` in `soup-server/Dockerfile`, and the same two
+numbers are in the command of `volume-init` in `docker-compose.yaml`. `volume-init` runs at every `up`
+and gives to `memgraph` only the files with another owner (for example the files that
 older versions wrote as root); it removes and moves nothing. By hand:
 
 ```sh
@@ -177,4 +197,4 @@ machine (the files belong to root until the next `docker compose up`, when `volu
 back to `memgraph`). Installed packages go to `soup-server/instance/packages`. `SOUP_DEBUG=1` turns
 on Flask's debug mode: never on a port others can reach.
 
-The environment variables are listed in the README and in [[Package reference]].
+The environment variables are listed in [Package reference](Package-reference#environment-variables).

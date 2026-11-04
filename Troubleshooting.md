@@ -35,7 +35,7 @@ vm.max_map_count=524288`, permanent in `/etc/sysctl.conf`.
 ## Permission denied on the volume
 
 The backend runs as an unprivileged user with the UID and GID of the `memgraph` user (101 and 103
-in `memgraph/memgraph-mage:3.13.2`). Files written by root (an older version of SOUP, the `docker`
+in `memgraph/memgraph:3.13.2`). Files written by root (an older version of SOUP, the `docker`
 storage of a local backend, a manual copy) cannot be changed by it until `volume-init` gives them
 back, which happens at every `docker compose up`. By hand:
 
@@ -46,6 +46,38 @@ docker exec soup-database sh -c 'find /soup ! -user memgraph | wc -l'   # 0 when
 
 After changing the Memgraph tag, check that the UID and GID are still 101 and 103 (see
 [[Installation]]).
+
+## Memgraph restarted alone
+
+Persistence of Memgraph is off, so a restart empties it: `docker restart soup-database`, a crash
+(the container comes back by itself, `restart: unless-stopped`), or an `up` that recreates only that
+container. No action is needed. The next time an object is opened, the backend finds the database
+empty, rebuilds the graph from the dataset files and logs:
+
+```
+Memgraph restarted or emptied: reloading <key>
+```
+
+The first opening takes as long as a rebuild. If Memgraph restarts while an analysis is being created,
+the operation can answer `The graph of state ... is no longer in Memgraph`, with nothing changed: try again.
+
+If a graph stays empty although its dataset has data, restart the backend as a last resort:
+`docker restart soup-engine`.
+
+## Old anonymous volumes
+
+Earlier versions could leave anonymous volumes behind at each `down` or `up`. To remove them:
+
+```sh
+docker volume ls -f dangling=true
+docker run --rm -v <name>:/v:ro alpine ls -A /v   # look inside, if unsure where it comes from
+docker volume rm <name>
+```
+
+Remove only the anonymous volumes, the ones named with 64 hexadecimal characters. The list also has
+named volumes that no container is using, including `soup-tool_soup-volume` with your datasets when
+the stack is down, and volumes of other projects. Do not use `docker compose down -v`: it removes the
+datasets too. In Git Bash put `MSYS_NO_PATHCONV=1` before `docker run`.
 
 ## "The graph of dataset ... cannot be built"
 
@@ -108,3 +140,19 @@ from a page that is not the app ([[Security]]). From a script or curl, add `-H "
 If you serve the app from another address (another port of `ng serve`, a different host name), add
 its origin to `SOUP_CORS_ORIGINS`: otherwise the browser also blocks its calls (CORS errors in the
 console).
+
+## Known limitations
+
+- **One process, one graph.** The engine keeps its state in memory: run one process (waitress with
+  threads), never several workers. Memgraph holds one graph at a time: opening another EKG rebuilds
+  its graph from the dataset files.
+- **The frontend calls the backend at `http://127.0.0.1:8080`** (`src/environments/environment.ts`),
+  so the application works from the machine that runs the stack.
+- **Legacy datasets** whose configuration uses one column for two of the roles event id, timestamp
+  and activity cannot be built: their object shows why.
+- **EKGs imported from OCEL before the relationships entered the graph** have neither the qualifiers
+  nor `:REL` until the file is imported again (or decomposed again from its tables); their
+  statistics say so.
+- **Timestamps** must be in a format Memgraph's `localDateTime` reads: `YYYY-MM-DDThh:mm:ss[.mmm]`,
+  `YYYY-MM-DDThh:mm`, `YYYYMMDDThhmmss`, `YYYYMMDDThhmm` or `YYYYMMDDThh`.
+- **The graph view** draws at most `SOUP_EKG_VIEWS_MAX_LIMIT` elements (2000 by default).

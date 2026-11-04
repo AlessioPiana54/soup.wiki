@@ -13,12 +13,31 @@ are those of the (Italian) interface. More details are in each package's code an
 | `ekg_class` | `ekg_class_graph` | The aggregated graph of an EKG. |
 | `ocel_tables` | `ocel` | The tables of an OCEL 2.0 log. |
 
+## The packages at a glance
+
+| Package | Importers | Operations | Visualizers | Exporters | Tools, extension points, events |
+|---|---|---|---|---|---|
+| `tool_memgraph` | | | | | tool `memgraph` |
+| `tool_storage` | | | | | tools `storage`, `catalog`, `preferences` |
+| `soup_base` | | | Report | Report in JSON | shared elements (`soup-table`, `soup-chart`, `soup-graph-view`...) |
+| `text` | Testo (`.txt`, `.md`, `.log`) | | Testo | File originale | |
+| `csv_table` | CSV come tabella (`.csv`, `.tsv`) | Distribuzione di una colonna | Tabella CSV, Profilo colonne | CSV | |
+| `ekg` | | Carica in Memgraph | | | points `ekg.build_steps`, `ekg.state_providers`; events `ekg.before_reset`, `ekg.built` |
+| `csv_ekg` | CSV come event log (EKG su Memgraph) | Converti in EKG | | | |
+| `causal_df` | | | | | build step of the causal `:DF` (order 450) |
+| `ekg_views` | | | Grafo, Statistiche, Interrogazioni | JSON del grafo | points `ekg.graph_views`, `ekg.queries`, `ekg.json_parts`, `ekg.stats_notices` |
+| `ekg_analysis` | | Nuova analisi, Importa configurazione di analisi, Esempio di configurazione | Indicatori di processo | Configurazione dell'analisi | point `ekg.analysis_filters` (six filters); event `analysis.before_apply` |
+| `ekg_class_graph` | | Costruisci grafo aggregato | Grafo aggregato, Statistiche del grafo aggregato | | |
+| `ocel` | OCEL 2.0 come tabelle, OCEL 2.0 come EKG su Memgraph | Scomponi in EKG | Tabelle OCEL, Riepilogo OCEL | OCEL 2.0 JSON | build step of the qualifiers and `:REL` (order 420) |
+
 ## tool_memgraph
 
 Tool `memgraph`: runs `Query` objects (Cypher with parameters) through the neo4j driver and keeps
 the **active graph**: Memgraph holds one graph at a time; `ensure_loaded(state_key, loader,
-force=False)` rebuilds it only when another state is loaded, `advance(from, to, mutate)` changes the
-loaded graph in place (analyses), `current_state()`, `clear()`, `invalidate()`. Its `api.py` exports
+force=False)` rebuilds it only when another state is loaded or the database is empty,
+`is_loaded(state_key)` says whether that graph is still there, `advance(from, to, mutate)` changes the
+loaded graph in place (analyses) and refuses an empty database, `current_state()`, `clear()`,
+`invalidate()`. Its `api.py` exports
 `Query`, `ident` (quotes an identifier), `GraphDatabase`, `MemgraphTool`, `Run`, `Loader`.
 Python dependency: `neo4j`. Variables: `MEMGRAPH_HOST` (`memgraph`), `MEMGRAPH_PORT` (`7687`).
 
@@ -207,14 +226,27 @@ before the `:DF`), which reads `ocel_qualifiers.csv` and `ocel_o2o.csv` staged w
 and to `ekg.stats_notices` the notice for the EKGs imported before. Variables:
 `SOUP_OCEL_CACHE_OBJECTS` (`8`), `SOUP_OCEL_CACHE_MB` (`200`).
 
-## Host variables
+## Environment variables
 
-| Variable | Default | |
-|---|---|---|
-| `SOUP_PACKAGES` | absent: every package found | Packages to activate at startup, comma-separated (empty: none). |
-| `SOUP_PACKAGES_PATH` | `soup-packages/` + installed dir | Folders searched, separated by `os.pathsep`. |
-| `SOUP_INSTALLED_PACKAGES_DIR` | `soup-server/instance/packages` (image: `/data/soup-packages`) | Installed zips and the enabled/disabled state. |
-| `SOUP_ALLOW_PACKAGE_INSTALL` | `false` (`true` in `docker-compose.yaml`) | Install and uninstall at runtime. |
-| `SOUP_STRICT` | `false` | A package that fails to load stops the startup. |
-| `SOUP_MAX_UPLOAD_MB` | `200` | Maximum request body. |
-| `SOUP_DEBUG` | `false` | Flask debug mode in `app.py` only. |
+Every variable of the application, with who reads it.
+
+| Variable | Default | Read by | Meaning |
+|---|---|---|---|
+| `SOUP_PACKAGES` | absent: every package found | host | Comma-separated packages to activate at startup (empty: none). |
+| `SOUP_PACKAGES_PATH` | `soup-packages/` + installed dir | host | Folders where packages are searched (`os.pathsep`-separated). |
+| `SOUP_INSTALLED_PACKAGES_DIR` | `soup-server/instance/packages` (image: `/data/soup-packages`) | host | Where installed zips are extracted and the enabled/disabled state is kept. |
+| `SOUP_ALLOW_PACKAGE_INSTALL` | `false` (`true` in `docker-compose.yaml`) | host | Allows installing and uninstalling packages at runtime. |
+| `SOUP_STRICT` | `false` | host | A package that fails to load stops the startup. |
+| `SOUP_MAX_UPLOAD_MB` | `200` | host | Maximum request body of `/api/v3` (413 above). |
+| `SOUP_CORS_ORIGINS` | `http://localhost:4200,http://127.0.0.1:4200` | host | The origins of the app, comma-separated: the only pages a browser lets call the API, and the only `Origin` a request that changes data may have. |
+| `SOUP_DEBUG` | `false` | `app.py` only | `1` or `true`: Flask debug mode. |
+| `SOUP_SKIP_REQUIREMENTS_CHECK` | absent | `app.py`, `tests/e2e_server.py` | `1`: start even if Flask, Werkzeug, pandas or numpy do not have the versions of `requirements.txt`. |
+| `SOUP_PYTHON` | absent | `soup-app/playwright.config.ts` | The Python of the e2e backend (default: `soup-server/.venv`, else `python`). |
+| `MEMGRAPH_HOST`, `MEMGRAPH_PORT` | `memgraph`, `7687` | `tool_memgraph` | Memgraph connection. |
+| `SOUP_STORAGE_KIND` | `docker` (`local` in `docker-compose.yaml`) | `tool_storage` | `local`: files under `SOUP_LOCAL_STORAGE_ROOT`; `docker`: files written into the Memgraph container through the Docker API. |
+| `SOUP_LOCAL_STORAGE_ROOT` | `/soup` | `tool_storage` | Root of the `local` storage, the same path Memgraph reads with `LOAD CSV`. |
+| `SOUP_CONTAINER_NAME` | `soup-database` | `tool_storage` | Container of the `docker` storage. |
+| `SOUP_EKG_VIEWS_MAX_LIMIT` | `2000` | `ekg_views` | Maximum number of graph elements drawn. |
+| `SOUP_TEXT_CACHE_OBJECTS`, `SOUP_TEXT_CACHE_MB` | `8`, `200` | `text` | In-memory cache of the decoded files. |
+| `SOUP_CSV_TABLE_CACHE_OBJECTS`, `SOUP_CSV_TABLE_CACHE_MB` | `8`, `200` | `csv_table` | In-memory cache of the parsed tables. |
+| `SOUP_OCEL_CACHE_OBJECTS`, `SOUP_OCEL_CACHE_MB` | `8`, `200` | `ocel` | In-memory cache of the tables of the OCEL logs. |
